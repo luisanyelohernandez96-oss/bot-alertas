@@ -3,7 +3,15 @@ import time
 from datetime import datetime
 import pandas as pd
 import requests
-
+from threading import Thread
+from flask import Flask
+app = Flask(__name__)
+@app.route('/')
+def home():
+    return "Bot en marcha"
+def run_web():
+    app.run(host="0.0.0.0", port=10000)
+Thread(target=run_web, daemon=True).start()
 TOKEN = os.getenv("TELEGRAM_TOKEN", "PEGA_AQUI_TU_TOKEN")
 CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "PEGA_AQUI_TU_CHAT_ID")
 
