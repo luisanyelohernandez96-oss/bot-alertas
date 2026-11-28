@@ -4,7 +4,7 @@ from datetime import datetime
 from threading import Thread
 from flask import Flask
 import pandas as pd
-import 【entity-yfinance¦canonical_name=Binance】 as yf
+import yfinance as yf
 import requests
 
 app = Flask(__name__)
