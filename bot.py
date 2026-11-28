@@ -7,17 +7,49 @@ import pandas as pd
 import yfinance as yf
 import requests
 
+# --- PARTE 1: DIAPOSITIVA BONITA CUANDO ENTRAS EN LA WEB ---
+# Esto es lo que ves cuando entras en tu link de Render
+# No toca las señales, solo es la página bonita
 app = Flask(__name__)
 @app.route('/')
 def home():
-    return "Bot en marcha"
+    return """
+    <html>
+    <head><meta name='viewport' content='width=device-width, initial-scale=1'>
+    <style>
+    body { margin:0; font-family: Arial; background: linear-gradient(135deg, #0f2027, #203a43, #2c5364); color:white; text-align:center; padding:30px 15px; }
+    .card { background: rgba(255,255,255,0.12); border-radius:20px; padding:25px; max-width:420px; margin:0 auto; box-shadow: 0 10px 30px rgba(0,0,0,0.3); }
+    .live { background:#22c55e; padding:6px 14px; border-radius:20px; font-weight:bold; font-size:13px; }
+    h1 { font-size:28px; margin:15px 0 5px; }
+    p { opacity:0.9; line-height:1.6; }
+    .badge { display:inline-block; background:white; color:#111; padding:6px 12px; border-radius:20px; margin:4px; font-size:13px; font-weight:bold; }
+    .pairs { margin-top:15px; font-size:13px; opacity:0.85; line-height:1.8; }
+    </style></head>
+    <body>
+      <div class='card'>
+        <span class='live'>● EN VIVO</span>
+        <h1>🤖 Bot Forex OTC</h1>
+        <p>Senales de Trading<br><b>Bollinger + RSI + Tendencia</b></p>
+        <div><span class='badge'>📊 40 Pares</span> <span class='badge'>⏱ 60s</span> <span class='badge'>📈 Forex OTC</span></div>
+        <p class='pairs'>EUR/USD • GBP/USD • USD/JPY • USD/CHF<br>USD/CAD • AUD/USD • NZD/USD • EUR/GBP<br>Y 32 pares mas...</p>
+        <p style='font-size:12px; opacity:0.7;'>Bot conectado a Telegram ✅<br>Esperando senales...</p>
+      </div>
+    </body>
+    </html>
+    """
 def run_web():
     app.run(host="0.0.0.0", port=10000)
 Thread(target=run_web, daemon=True).start()
 
+# --- PARTE 2: TU TOKEN Y TU ID ---
+# Estos NO se ponen aqui, se ponen en Render en Environment Variables
+# Aqui solo los lee de Render
 TOKEN = os.getenv("TELEGRAM_TOKEN")
 CHAT_ID = os.getenv("TELEGRAM_CHAT_ID")
 
+# --- PARTE 3: TODOS LOS PARES DE DIVISAS ---
+# A la izquierda el nombre que ves en Pocket Option
+# A la derecha el nombre que usa Yahoo Finance para buscar el precio
 SYMBOLS = {
     "EUR/USD": "EURUSD=X",
     "GBP/USD": "GBPUSD=X",
@@ -60,6 +92,25 @@ SYMBOLS = {
     "USD/HKD": "USDHKD=X",
 }
 
+# --- PARTE 4: LO QUE PAGA CADA MONEDA EN POCKET OPTION (PAYOUT) ---
+# Esto es lo que te paga Pocket Option si aciertas
+# Por ejemplo EUR/USD 92% significa: pones 10$, si aciertas te dan 19,20$
+# OJO: Este payout cambia cada minuto en Pocket Option
+# Aqui ponemos el tipico, el real de ese minuto lo miras tu en la app de Pocket Option
+PAYOUTS = {
+    "EUR/USD": 92, "GBP/USD": 91, "USD/JPY": 90, "USD/CHF": 88,
+    "USD/CAD": 88, "AUD/USD": 87, "NZD/USD": 86, "EUR/GBP": 85,
+    "EUR/JPY": 90, "GBP/JPY": 91, "AUD/JPY": 88, "EUR/AUD": 84,
+    "GBP/AUD": 84, "EUR/CAD": 84, "GBP/CAD": 84, "AUD/CAD": 82,
+    "AUD/NZD": 80, "NZD/JPY": 86, "NZD/CHF": 80, "NZD/CAD": 80,
+    "CAD/JPY": 86, "CAD/CHF": 80, "CHF/JPY": 86, "USD/MXN": 85,
+    "USD/BRL": 88, "USD/ZAR": 82, "USD/TRY": 82, "USD/INR": 80,
+    "USD/PLN": 80, "USD/SEK": 80, "USD/NOK": 80, "USD/DKK": 80,
+    "USD/SGD": 82, "USD/HKD": 80,
+}
+
+# --- PARTE 5: TU ESTRATEGIA ---
+# Bollinger 20,2 + RSI 14 + Tendencia con EMA 50/200 + ADX
 INTERVAL = "1m"
 BB_PERIOD = 20
 BB_STD = 2
@@ -71,7 +122,9 @@ EMA_FAST = 50
 EMA_SLOW = 200
 ADX_PERIOD = 14
 ADX_MIN = 25
+# False = te manda tambien las MEDIAS y DEBILES, no solo las FUERTES
 ONLY_STRONG = False
+# Revisa cada 60 segundos, con 40 pares no puede ser mas rapido
 CHECK_EVERY = 60
 last_alert = {}
 
@@ -155,7 +208,9 @@ def check(name, yahoo_symbol):
     last_alert[name] = (side, str(candle))
     hora = datetime.now().strftime("%H:%M:%S")
     emoji = "🟢 CALL" if side == "CALL" else "🔴 PUT"
-    send_telegram(f"{name} OTC\nSenal: {emoji} - 60s\nCalidad: {quality}\nTendencia: {trend} (ADX {ind['adx']:.0f})\nPrecio: {price:.5f}\nBanda sup: {upper:.5f} | Banda inf: {lower:.5f}\nRSI: {rsi:.1f} | Bollinger 20,2 + RSI 14\nHora: {hora}")
+    payout = PAYOUTS.get(name, 85)
+    # --- MENSAJE BONITO QUE TE LLEGA A TELEGRAM ---
+    send_telegram(f"📊 {name} OTC\n{emoji} {side} · 60s\n━━━━━━━━━━━━\n💰 Payout aprox: {payout}% (ver en Pocket Option)\n📈 Tendencia: {trend} (ADX {ind['adx']:.0f})\n📉 RSI: {rsi:.1f} | Bollinger 20,2\n⭐ Calidad: {quality}\n💵 Precio: {price:.5f}\n🕐 Hora: {hora}")
     print(f"[{hora}] {name} {side} {quality}")
 
 def main():
