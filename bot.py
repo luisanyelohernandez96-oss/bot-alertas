@@ -15,7 +15,51 @@ Thread(target=run_web, daemon=True).start()
 TOKEN = os.getenv("TELEGRAM_TOKEN", "PEGA_AQUI_TU_TOKEN")
 CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "PEGA_AQUI_TU_CHAT_ID")
 
-SYMBOLS = ["BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT"]
+SYMBOLS = [SYMBOLS = {
+    # MAYORES - las principales
+    "EUR/USD": "EURUSD=X",
+    "GBP/USD": "GBPUSD=X",
+    "USD/JPY": "USDJPY=X",
+    "USD/CHF": "USDCHF=X",
+    "USD/CAD": "USDCAD=X",
+    "AUD/USD": "AUDUSD=X",
+    "NZD/USD": "NZDUSD=X",
+    # MENORES - cruces de Euro y Libra
+    "EUR/GBP": "EURGBP=X",
+    "EUR/JPY": "EURJPY=X",
+    "EUR/CHF": "EURCHF=X",
+    "EUR/CAD": "EURCAD=X",
+    "EUR/AUD": "EURAUD=X",
+    "EUR/NZD": "EURNZD=X",
+    "GBP/JPY": "GBPJPY=X",
+    "GBP/CHF": "GBPCHF=X",
+    "GBP/CAD": "GBPCAD=X",
+    "GBP/AUD": "GBPAUD=X",
+    "GBP/NZD": "GBPNZD=X",
+    # CRUCES AUD / NZD / CAD / CHF
+    "AUD/JPY": "AUDJPY=X",
+    "AUD/CHF": "AUDCHF=X",
+    "AUD/CAD": "AUDCAD=X",
+    "AUD/NZD": "AUDNZD=X",
+    "NZD/JPY": "NZDJPY=X",
+    "NZD/CHF": "NZDCHF=X",
+    "NZD/CAD": "NZDCAD=X",
+    "CAD/JPY": "CADJPY=X",
+    "CAD/CHF": "CADCHF=X",
+    "CHF/JPY": "CHFJPY=X",
+    # EXOTICOS - los que salen mucho en OTC
+    "USD/MXN": "USDMXN=X",
+    "USD/BRL": "USDBRL=X",
+    "USD/ZAR": "USDZAR=X",
+    "USD/TRY": "USDTRY=X",
+    "USD/INR": "USDINR=X",
+    "USD/PLN": "USDPLN=X",
+    "USD/SEK": "USDSEK=X",
+    "USD/NOK": "USDNOK=X",
+    "USD/DKK": "USDDKK=X",
+    "USD/SGD": "USDSGD=X",
+    "USD/HKD": "USDHKD=X",
+
 INTERVAL = "1m"
 BB_PERIOD = 20
 BB_STD = 2
