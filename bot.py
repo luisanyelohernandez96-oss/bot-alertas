@@ -1,10 +1,12 @@
 import os
 import time
 from datetime import datetime
-import pandas as pd
-import requests
 from threading import Thread
 from flask import Flask
+import pandas as pd
+import 【entity-yfinance¦canonical_name=Binance】 as yf
+import requests
+
 app = Flask(__name__)
 @app.route('/')
 def home():
@@ -12,11 +14,11 @@ def home():
 def run_web():
     app.run(host="0.0.0.0", port=10000)
 Thread(target=run_web, daemon=True).start()
-TOKEN = os.getenv("TELEGRAM_TOKEN", "PEGA_AQUI_TU_TOKEN")
-CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "PEGA_AQUI_TU_CHAT_ID")
 
-SYMBOLS = [SYMBOLS = {
-    # MAYORES - las principales
+TOKEN = os.getenv("TELEGRAM_TOKEN")
+CHAT_ID = os.getenv("TELEGRAM_CHAT_ID")
+
+SYMBOLS = {
     "EUR/USD": "EURUSD=X",
     "GBP/USD": "GBPUSD=X",
     "USD/JPY": "USDJPY=X",
@@ -24,7 +26,6 @@ SYMBOLS = [SYMBOLS = {
     "USD/CAD": "USDCAD=X",
     "AUD/USD": "AUDUSD=X",
     "NZD/USD": "NZDUSD=X",
-    # MENORES - cruces de Euro y Libra
     "EUR/GBP": "EURGBP=X",
     "EUR/JPY": "EURJPY=X",
     "EUR/CHF": "EURCHF=X",
@@ -36,7 +37,6 @@ SYMBOLS = [SYMBOLS = {
     "GBP/CAD": "GBPCAD=X",
     "GBP/AUD": "GBPAUD=X",
     "GBP/NZD": "GBPNZD=X",
-    # CRUCES AUD / NZD / CAD / CHF
     "AUD/JPY": "AUDJPY=X",
     "AUD/CHF": "AUDCHF=X",
     "AUD/CAD": "AUDCAD=X",
@@ -47,7 +47,6 @@ SYMBOLS = [SYMBOLS = {
     "CAD/JPY": "CADJPY=X",
     "CAD/CHF": "CADCHF=X",
     "CHF/JPY": "CHFJPY=X",
-    # EXOTICOS - los que salen mucho en OTC
     "USD/MXN": "USDMXN=X",
     "USD/BRL": "USDBRL=X",
     "USD/ZAR": "USDZAR=X",
@@ -59,6 +58,7 @@ SYMBOLS = [SYMBOLS = {
     "USD/DKK": "USDDKK=X",
     "USD/SGD": "USDSGD=X",
     "USD/HKD": "USDHKD=X",
+}
 
 INTERVAL = "1m"
 BB_PERIOD = 20
@@ -72,21 +72,17 @@ EMA_SLOW = 200
 ADX_PERIOD = 14
 ADX_MIN = 25
 ONLY_STRONG = False
-CHECK_EVERY = 20
-
+CHECK_EVERY = 60
 last_alert = {}
 
-def get_candles(symbol):
-    r = requests.get(
-        "https://api.binance.com/api/v3/klines",
-        params={"symbol": symbol, "interval": INTERVAL, "limit": 400},
-        timeout=10,
-    )
-    r.raise_for_status()
-    df = pd.DataFrame(r.json()).iloc[:, :6]
-    df.columns = ["time", "open", "high", "low", "close", "volume"]
-    for col in ["open", "high", "low", "close"]:
-        df[col] = df[col].astype(float)
+def get_candles(yahoo_symbol):
+    df = yf.download(yahoo_symbol, interval="1m", period="1d", progress=False, auto_adjust=False)
+    if df is None or df.empty:
+        return None
+    if isinstance(df.columns, pd.MultiIndex):
+        df.columns = df.columns.get_level_values(0)
+    df = df.rename(columns={"Open":"open","High":"high","Low":"low","Close":"close"})
+    df = df.dropna()
     return df
 
 def adx(df, n):
@@ -95,15 +91,12 @@ def adx(df, n):
     down = -low.diff()
     plus_dm = up.where((up > down) & (up > 0), 0.0)
     minus_dm = down.where((down > up) & (down > 0), 0.0)
-    tr = pd.concat(
-        [high - low, (high - close.shift()).abs(), (low - close.shift()).abs()],
-        axis=1,
-    ).max(axis=1)
-    atr = tr.ewm(alpha=1 / n, adjust=False).mean()
-    plus_di = 100 * plus_dm.ewm(alpha=1 / n, adjust=False).mean() / atr
-    minus_di = 100 * minus_dm.ewm(alpha=1 / n, adjust=False).mean() / atr
+    tr = pd.concat([high-low, (high-close.shift()).abs(), (low-close.shift()).abs()], axis=1).max(axis=1)
+    atr = tr.ewm(alpha=1/n, adjust=False).mean()
+    plus_di = 100 * plus_dm.ewm(alpha=1/n, adjust=False).mean() / atr
+    minus_di = 100 * minus_dm.ewm(alpha=1/n, adjust=False).mean() / atr
     dx = 100 * (plus_di - minus_di).abs() / (plus_di + minus_di)
-    return dx.ewm(alpha=1 / n, adjust=False).mean()
+    return dx.ewm(alpha=1/n, adjust=False).mean()
 
 def indicators(df):
     close = df["close"]
@@ -114,21 +107,13 @@ def indicators(df):
     delta = close.diff()
     gain = delta.clip(lower=0)
     loss = -delta.clip(upper=0)
-    avg_gain = gain.ewm(alpha=1 / RSI_PERIOD, adjust=False).mean()
-    avg_loss = loss.ewm(alpha=1 / RSI_PERIOD, adjust=False).mean()
+    avg_gain = gain.ewm(alpha=1/RSI_PERIOD, adjust=False).mean()
+    avg_loss = loss.ewm(alpha=1/RSI_PERIOD, adjust=False).mean()
     rsi = 100 - 100 / (1 + avg_gain / avg_loss)
     ema_fast = close.ewm(span=EMA_FAST, adjust=False).mean()
     ema_slow = close.ewm(span=EMA_SLOW, adjust=False).mean()
     adx_val = adx(df, ADX_PERIOD)
-    return {
-        "price": close.iloc[-1],
-        "upper": upper.iloc[-1],
-        "lower": lower.iloc[-1],
-        "rsi": rsi.iloc[-1],
-        "ema_fast": ema_fast.iloc[-1],
-        "ema_slow": ema_slow.iloc[-1],
-        "adx": adx_val.iloc[-1],
-    }
+    return {"price": float(close.iloc[-1]), "upper": float(upper.iloc[-1]), "lower": float(lower.iloc[-1]), "rsi": float(rsi.iloc[-1]), "ema_fast": float(ema_fast.iloc[-1]), "ema_slow": float(ema_slow.iloc[-1]), "adx": float(adx_val.iloc[-1])}
 
 def get_trend(ind):
     if ind["adx"] < ADX_MIN:
@@ -136,16 +121,14 @@ def get_trend(ind):
     return "ALCISTA" if ind["ema_fast"] > ind["ema_slow"] else "BAJISTA"
 
 def send_telegram(text):
-    requests.post(
-        f"https://api.telegram.org/bot{TOKEN}/sendMessage",
-        data={"chat_id": CHAT_ID, "text": text},
-        timeout=10,
-    )
+    requests.post(f"https://api.telegram.org/bot{TOKEN}/sendMessage", data={"chat_id": CHAT_ID, "text": text}, timeout=10)
 
-def check(symbol):
-    df = get_candles(symbol)
+def check(name, yahoo_symbol):
+    df = get_candles(yahoo_symbol)
+    if df is None or len(df) < 210:
+        return
     ind = indicators(df)
-    candle = df["time"].iloc[-1]
+    candle = df.index[-1]
     price, upper, lower, rsi = ind["price"], ind["upper"], ind["lower"], ind["rsi"]
     width = upper - lower
     trend = get_trend(ind)
@@ -157,42 +140,33 @@ def check(symbol):
     if side is None:
         return
     if (side == "CALL" and "ALCISTA" in trend) or (side == "PUT" and "BAJISTA" in trend):
-        quality = "FUERTE (a favor de la tendencia)"
+        quality = "FUERTE (a favor de tendencia)"
         strong = True
     elif "LATERAL" in trend:
-        quality = "MEDIA (mercado lateral)"
+        quality = "MEDIA (lateral)"
         strong = False
     else:
-        quality = "DEBIL (contra la tendencia, riesgo alto)"
+        quality = "DEBIL (contra tendencia)"
         strong = False
     if ONLY_STRONG and not strong:
         return
-    if last_alert.get(symbol) == (side, candle):
+    if last_alert.get(name) == (side, str(candle)):
         return
-    last_alert[symbol] = (side, candle)
-    arrow = "CALL (posible subida)" if side == "CALL" else "PUT (posible bajada)"
+    last_alert[name] = (side, str(candle))
     hora = datetime.now().strftime("%H:%M:%S")
-    send_telegram(
-        f"ALERTA {symbol} ({INTERVAL})\n"
-        f"Senal: {arrow}\n"
-        f"Calidad: {quality}\n"
-        f"Tendencia: {trend} (ADX {ind['adx']:.0f})\n"
-        f"Precio: {price:.4f}\n"
-        f"Banda sup: {upper:.4f} | Banda inf: {lower:.4f}\n"
-        f"RSI: {rsi:.1f}\n"
-        f"Hora: {hora}"
-    )
-    print(f"[{hora}] Alerta: {symbol} {side} - {quality}")
+    emoji = "🟢 CALL" if side == "CALL" else "🔴 PUT"
+    send_telegram(f"{name} OTC\nSenal: {emoji} - 60s\nCalidad: {quality}\nTendencia: {trend} (ADX {ind['adx']:.0f})\nPrecio: {price:.5f}\nBanda sup: {upper:.5f} | Banda inf: {lower:.5f}\nRSI: {rsi:.1f} | Bollinger 20,2 + RSI 14\nHora: {hora}")
+    print(f"[{hora}] {name} {side} {quality}")
 
 def main():
-    send_telegram("Bot de alertas iniciado (con filtro de tendencia)")
+    send_telegram("Bot Forex OTC iniciado - Bollinger + RSI + Tendencia - Todas las divisas")
     print("Bot en marcha...")
     while True:
-        for symbol in SYMBOLS:
+        for name, sym in SYMBOLS.items():
             try:
-                check(symbol)
+                check(name, sym)
             except Exception as e:
-                print(f"Error con {symbol}: {e}")
+                print(f"Error con {name}: {e}")
         time.sleep(CHECK_EVERY)
 
 if __name__ == "__main__":
