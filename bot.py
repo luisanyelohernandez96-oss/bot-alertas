@@ -124,6 +124,7 @@ ADX_PERIOD = 14
 ADX_MIN = 25
 # False = te manda tambien las MEDIAS y DEBILES, no solo las FUERTES
 ONLY_STRONG = False
+MIN_PAYOUT = 89
 # Revisa cada 60 segundos, con 40 pares no puede ser mas rapido
 CHECK_EVERY = 60
 last_alert = {}
