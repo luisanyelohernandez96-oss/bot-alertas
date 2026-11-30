@@ -210,6 +210,9 @@ def check(name, yahoo_symbol):
     hora = datetime.now().strftime("%H:%M:%S")
     emoji = "🟢 CALL" if side == "CALL" else "🔴 PUT"
     payout = PAYOUTS.get(name, 85)
+        payout = PAYOUTS.get(name, 85)
+    if payout < MIN_PAYOUT:
+        return
     # --- MENSAJE BONITO QUE TE LLEGA A TELEGRAM ---
     send_telegram(f"📊 {name} OTC\n{emoji} {side} · 60s\n━━━━━━━━━━━━\n💰 Payout aprox: {payout}% (ver en Pocket Option)\n📈 Tendencia: {trend} (ADX {ind['adx']:.0f})\n📉 RSI: {rsi:.1f} | Bollinger 20,2\n⭐ Calidad: {quality}\n💵 Precio: {price:.5f}\n🕐 Hora: {hora}")
     print(f"[{hora}] {name} {side} {quality}")
